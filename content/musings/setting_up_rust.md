@@ -536,3 +536,149 @@ tracing gives macros that announce spans and events. App installs a subscriber i
 ```
 
 The two new imports, SubscriberExt and SubscriberInitExt, are extension traits. They're what add the .with() and .init() methods to Registry. Without them in scope, the compiler says the methods don't exist.
+
+## Prettier Log 
+`log::info!` sends the values as String and `tracing::info!` sends them as key-value pairs. But `fmt::layer()` chooses to print as text. We are switching to something that prints as a Json. Registry provides each span with a generic container with one value per type. JsonStorageLayer prepares JsonStorage struct when the span is created -> adds all the request details + parent details(if there is a conflict, their own value win) in span extensions in proper json. BunyanFormatter reads and prints it. In `fmt`, it calls the parent everytime and doesn't store parents' data. 
+
+| task | `fmt::layer()` | bunyan (`JsonStorageLayer` + `BunyanFormattingLayer`) |
+|---|---|---|
+| **1. Remember spans** | **Registry:** ID, parent, empty box. **fmt** stores the span's **own** fields as a **text string** (`FormattedFields`) in the box. | **Registry:** ID, parent, empty box. **JsonStorageLayer** stores own **+ parent's** fields as a **key-value map** (`JsonStorage`) in the box. Child's own value wins on a clash. |
+| **2. Filter** | EnvFilter (`RUST_LOG`) vetoes spans/events before any layer sees them | EnvFilter, the same |
+| **3. Format** | **fmt** reads its own box + **walks up the parents** → one text line: `request{method=GET}:fetch{q="pay"}: msg` | **BunyanFormattingLayer** reads JsonStorageLayer's map (no walking) → one flat JSON object: `{"method":"GET","q":"pay","msg":"..."}` |
+| **4. Output** | fmt → stdout | BunyanFormattingLayer → stdout (whatever writer you pass, `std::io::stdout` here) |
+| **When it prints** | on each **event** (spans show only as a prefix) | span **created** → `[NAME - START]`, span **closed** → `[NAME - END]` + `elapsed_milliseconds`, each **event** → `[NAME - EVENT]` |
+| **Layers involved** | 1 (fmt does steps 1, 3 and 4) | 2 (JsonStorage does step 1, Bunyan does 3 and 4) |
+| **Order matters?** | No, one layer writes and reads its own box | **Yes.** JsonStorageLayer must be added **before** Bunyan, because the writer has to run before the reader |
+| **Trade-off** | No copying; walks the parents on every print | Copies the parent's fields once at creation (a little memory); fast prints |
+| **Good for** | Humans reading a terminal | Machines (ELK, Grafana) that query by field, like `request_id` |
+
+## #[tracing::instrument]
+It puts a labeled stopwatch around a function. It starts when a function starts and ends with it, with elapsed time. It does everything that we had to do using `.instrument()`.
+
+result_count can be added in the log as a field. tracing lets us define fields beforehand with empty values. But empty values are not printed in the logs. 
+
+```rust
+
+    let hits = sqlx::query_as(
+        "SELECT title,
+            cta_title,
+            service_type,
+            COALESCE(app_url, '')  AS app_url,
+            COALESCE(web_url, '')  AS web_url,
+            COALESCE(icon_url, '') AS icon_url,
+            COALESCE(scope, '')    AS scope,
+            start_date,
+            end_date,
+            search_order 
+        FROM nodes 
+        WHERE (title ILIKE $1 OR keywords ILIKE $1 OR extra_keywords ILIKE $1) 
+        AND is_obsolete IS NOT TRUE 
+        ORDER BY 
+            CASE 
+                WHEN title ILIKE $2 THEN 0 
+                WHEN title ILIKE $1 THEN 1 
+                WHEN keywords ILIKE $1 THEN 2 ELSE 3 
+            END, 
+        search_order, 
+        idx DESC 
+        LIMIT 100;",
+    )
+    .bind(format!("%{}%", query))
+    .bind(&query)
+    .fetch_all(pool)
+    .await?;
+
+    tracing::Span::current().record("result_count", hits.len());
+    Ok(hits)
+
+```
+
+Our code is structured in such a way that, `?` returns early and result_count is never recorded if there is an error and it doesn't print result_count as if the result_count = 0. 
+
+#[tracing::instrument(skip(pool), fields(result_count = tracing::field::Empty), err)]. We add err to #[instrument] so a failed query logs one ERROR event inside the search_nodes span, where the failure happened. We remove the handler's error! so one failure produces one ERROR line. The logs now show both truths: the HTTP request succeeded (200 [], per the spec), and the search failed. 
+
+## Design Choice
+```rust 
+
+    #[derive(Debug, FromRow)]
+    pub struct NodeRow {
+        pub idx: i32,
+
+        pub keywords: Option<String>,
+
+        pub extra_keywords: Option<String>,
+
+        pub hidden_queries: Option<String>,
+
+        pub title: String,
+
+        pub cta_title: Option<String>,
+
+        pub service_type: String,
+
+        pub search_order: i32,
+
+        pub start_date: Option<NaiveDate>,
+
+        pub end_date: Option<NaiveDate>,
+
+        pub app_url: String,
+
+        pub web_url: String,
+
+        pub icon_url: String,
+
+        pub scope: String,
+    }
+
+```
+
+We are adding one more struct on top of SearchHit because SearchHit is sent as a response and we can't send hidden_queries in the repsonse while we need it for ranking.   
+
+## Word-start matching: naive vs precomputed
+
+### Why we switched from contains??
+`contains` matches Repayment plan but we only want a match if the start of the word contains the query. We want to match `emi` when `q = emi` not `Remittance`.
+
+### naive 
+
+1. Which function did the filter call inside the loop?
+-> whole_word_match
+
+2. What did that function do on every call, before checking?
+-> It normalized every word. 
+
+3. What time did it give?
+-> 11ms
+
+4. What did normalize create each time it ran?
+-> New string allocation
+
+5. How many times per request? (Nodes × fields × strings per call.)
+-> 60, 000
+
+### version 2: precomputed
+So, we moved normalizing the text while loading, query is alloated once per request and it gives 3ms.
+- q is the same for every node in one request → compute it once per request (outside the loop)
+- the node text is the same for every request → compute it once at load
+
+Hoisting is moving the computation to the outmost layer where its input stops changing.
+
+
+## Test the test: a passing test can pass by luck (2026-12-01)
+
+Bug: the sort's bucket 2 used `keywords_norm == q` (whole string equal) instead of a
+word-start match, so keyword matches fell into bucket 3 with extra_keywords matches.
+
+First test version passed **even with the bug**: both nodes landed in bucket 3, a tie,
+and the tiebreaker `Reverse(idx)` (highest idx first) happened to put the keyword node
+(idx 2) first. Right answer, wrong reason.
+
+Fix: swap the idx values so the keyword node has the lower idx. Now the tiebreaker
+points the wrong way, and only correct bucket logic can put the keyword node first.
+Verified: fails with `==`, passes with `matches_word_start`.
+
+Lesson: after writing a test, put the bug back and check that the test fails.
+Make test data where the tiebreakers disagree with the expected answer.
+
+switched to sort_by_cached_key; expected fewer bucket computations; single-run timings too coarse to confirm (~3 → ~2 ms).
