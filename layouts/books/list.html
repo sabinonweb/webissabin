@@ -3,7 +3,7 @@
 
 <h2>reading now</h2>
 <ul>
-  {{ range site.Data.books.reading }}
+  {{ range hugo.Data.books.reading }}
   <li>
     <span> {{ .title }} </span>
     -
@@ -15,7 +15,7 @@
 <h2>completed reading</h2>
 <ul>
   {{ $read := slice }}
-  {{ range site.Data.books.read }}
+  {{ range hugo.Data.books.read }}
     {{ $read = slice . | append $read }}
   {{ end }}
   {{ range $read }}
@@ -29,7 +29,7 @@
 
 <h2>on the way</h2>
 <ul>
-  {{ range site.Data.books.incomplete }}
+  {{ range hugo.Data.books.incomplete }}
   <li>
     <span> {{ .title }} </span>
     -
@@ -40,7 +40,7 @@
 
 <h2>want to read</h2>
 <ul>
-  {{ range site.Data.books.want }}
+  {{ range hugo.Data.books.want }}
   <li>
     <span> {{ .title }} </span>
     -
