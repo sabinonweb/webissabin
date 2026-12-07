@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>dua session · clip approval playground</title>
+<meta name="description" content="Review every clap interval from the 2026-12-06 NSL dua session: listen, look, approve a label or discard with a reason.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=IBM+Plex+Mono:wght@400;500;600&family=Noto+Sans+Devanagari:wght@500;700&display=swap">
+<style>
+:root{--paper:#faf5ea;--card:#fffdf6;--ink:#191817;--ink2:#5e5a57;--rule:#d8d2c2;--crimson:#dc143c;--lane:#1a7a4b;--amber:#b97b00}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.55 Georgia,serif}
+.wrap{max-width:1080px;margin:0 auto;padding:0 18px}
+header.top{border-bottom:3px solid var(--ink);padding:14px 0;display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px}
+.brand{font:400 24px "Rubik Vinyl",cursive}.brand a{color:var(--ink);text-decoration:none}
+nav.mono{font:12px "IBM Plex Mono",monospace}nav.mono a{color:var(--ink2);margin-left:14px;text-decoration:none}
+.hero{padding:30px 0 6px}.kicker{font:11px "IBM Plex Mono",monospace;letter-spacing:.14em;text-transform:uppercase;color:var(--ink2)}
+h1{font:400 44px/1.02 "Archivo Black",sans-serif;margin:10px 0 6px}h1 .accent{color:var(--crimson)}
+.sub{font-size:16px;max-width:70ch}.np{font-family:"Noto Sans Devanagari",sans-serif}
+.callout{background:var(--card);border:2px solid var(--ink);box-shadow:4px 4px 0 var(--ink);padding:12px 16px;margin:14px 0}
+.callout.warn{border-color:var(--amber)}.callout p{margin:6px 0;max-width:none}
+.toolbar{position:sticky;top:0;z-index:5;background:var(--paper);border-bottom:2px solid var(--ink);padding:10px 0;display:flex;gap:10px;flex-wrap:wrap;align-items:center;font:12px "IBM Plex Mono",monospace}
+.toolbar select,.toolbar button{font:12px "IBM Plex Mono",monospace;padding:6px 10px;border:2px solid var(--ink);background:var(--card);cursor:pointer}
+.toolbar button.go{background:var(--lane);color:#fff}.toolbar button.exp{background:var(--ink);color:var(--paper)}
+#progress{font-weight:600}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:14px;padding:18px 0 60px}
+.card{background:var(--card);border:2px solid var(--ink);box-shadow:4px 4px 0 var(--ink);padding:10px;display:flex;flex-direction:column;gap:8px}
+.card.approved{border-color:var(--lane);box-shadow:4px 4px 0 var(--lane)}
+.card.discarded{opacity:.75;border-color:var(--amber);box-shadow:4px 4px 0 var(--amber)}
+.card img{width:100%;aspect-ratio:16/9;object-fit:cover;background:#000;border:1px solid var(--rule)}
+.card .meta{font:11px "IBM Plex Mono",monospace;color:var(--ink2)}
+.card .spoken{font-size:14px;min-height:44px}.card .spoken:empty::after{content:"(no speech detected)";color:var(--ink2);font-style:italic}
+.sug{font:12px "IBM Plex Mono",monospace;background:#f3ecd9;border:1px dashed var(--amber);padding:4px 8px}
+.sug b{color:var(--amber)}
+.row{display:flex;gap:8px}.row input{flex:1;font:14px "Noto Sans Devanagari","IBM Plex Mono",monospace;padding:6px 8px;border:2px solid var(--ink)}
+.row button{font:12px "IBM Plex Mono",monospace;padding:6px 10px;border:2px solid var(--ink);cursor:pointer;background:var(--card)}
+button.ok{background:var(--lane);color:#fff}button.no{background:#fff;color:var(--amber)}
+select.why{font:12px "IBM Plex Mono",monospace;border:2px solid var(--ink);padding:6px;display:none;width:100%}
+footer{margin:20px 0 0;padding:16px 0 42px;border-top:2px solid var(--ink);font:12px "IBM Plex Mono",monospace;color:var(--ink2)}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header class="top"><div class="brand"><a href="/ampixa/">ampixa labs</a></div>
+<nav class="mono"><a href="/ampixa/nsl-collection-dua/">collection plan</a><a href="/ampixa/record/">record</a></nav></header>
+<div class="hero">
+<div class="kicker">NSL · dua session · 2026-12-06 · human approval gate</div>
+<h1>Clip approval <span class="accent">playground</span></h1>
+<p class="sub">335 clap intervals from two Osmo videos (~31 min). For each: look at the frame, listen to the span, read what was spoken (Nepali ASR = check only), then approve a label or discard with a reason. <b>Nothing here is final until you say so.</b> 8 intervals carry an unverified machine suggestion; the other 327 carry no suggestion at all.</p>
+</div>
+<div class="callout warn"><p><b>Status: STOPPED at the mismatch gate.</b> 333 clap onsets do not map 1:1 onto any script list (Section A has 388 words, Section B 30 sentences). Labels come from script order only after you confirm them here. Your approvals export as <code>decisions.json</code>, which becomes <code>segments.jsonl</code> + <code>discarded.jsonl</code> back in the lab.</p></div>
+<div class="toolbar">
+<span id="progress">0 / 335 decided</span>
+<select id="fFile"><option value="">both files</option><option value="audio_0005">file 1 (20.5 min)</option><option value="audio_0006">file 2 (10.7 min)</option></select>
+<select id="fState"><option value="">undecided only</option><option value="all">all</option><option value="approved">approved</option><option value="discarded">discarded</option><option value="sug">with suggestion</option></select>
+<button class="go" id="export">Export decisions.json</button>
+<button id="reset">Reset mine</button>
+</div>
+<div class="grid" id="grid"></div>
+<footer><span>dua session 2026-12-06 · clap-gated review · ASR is a check, script order is the label</span><span id="counts"></span></footer>
+</div>
+<script>
+const KEY="nsl-dua-playground-v1";
+let D=JSON.parse(localStorage.getItem(KEY)||"{}");
+const save=()=>localStorage.setItem(KEY,JSON.stringify(D));
+const fmt=t=>{t=+t;const m=Math.floor(t/60),s=(t%60).toFixed(1).padStart(4,"0");return m+":"+s};
+let CARDS=[];
+fetch("intervals.json").then(r=>r.json()).then(j=>{CARDS=j;render()});
+function render(){
+ const ff=document.getElementById("fFile").value, fs=document.getElementById("fState").value;
+ const g=document.getElementById("grid"); g.innerHTML="";
+ let shown=0,ap=0,di=0;
+ CARDS.forEach(c=>{
+  const d=D[c.id];
+  if(d&&d.status==="approved")ap++; if(d&&d.status==="discarded")di++;
+  if(fs===""&&d) return;
+  if(fs==="approved"&&(!d||d.status!=="approved"))return;
+  if(fs==="discarded"&&(!d||d.status!=="discarded"))return;
+  if(fs==="sug"&&!c.suggestion)return;
+  if(ff&&c.file!==ff)return;
+  shown++;
+  const el=document.createElement("div");
+  el.className="card"+(d?(d.status==="approved"?" approved":" discarded"):"");
+  el.innerHTML=`<img loading="lazy" src="${c.thumb}" alt="frame">
+   <div class="meta">${c.id} · ${c.start}s–${c.end}s (${c.duration}s) · clap ${c.clap_at}s</div>
+   <audio controls preload="none" src="${c.audio}"></audio>
+   <div class="spoken np">${c.spoken||""}</div>
+   ${c.suggestion?`<div class="sug">suggest <b class="np">${c.suggestion}</b> · ${c.suggest_kind}</div>`:`<div class="sug">no suggestion — you decide</div>`}
+   <div class="row"><input class="np" placeholder="label (exact spelling)" value="${d&&d.label?d.label.replace(/"/g,"&quot;"):(c.suggestion||"")}">
+   <button class="ok">Approve</button><button class="no">Discard</button></div>
+   <select class="why" style="display:${d&&d.status==="discarded"?"block":"none"}">
+    <option value="">reason…</option>
+    ${["false start","retake","talking/commentary","hand out of frame","boundary crosses items","not a script item","other"].map(r=>`<option ${d&&d.reason===r?"selected":""}>${r}</option>`).join("")}
+   </select>`;
+  const [inp,ok,no]=[el.querySelector("input"),el.querySelector(".ok"),el.querySelector(".no")];
+  const why=el.querySelector(".why");
+  ok.onclick=()=>{if(!inp.value.trim()){inp.focus();return}D[c.id]={status:"approved",label:inp.value.trim()};save();render()};
+  no.onclick=()=>{if(why.style.display!=="block"){why.style.display="block";return}if(!why.value)return;D[c.id]={status:"discarded",reason:why.value};save();render()};
+  g.appendChild(el);
+ });
+ const n=Object.keys(D).length;
+ document.getElementById("progress").textContent=`${n} / ${CARDS.length} decided (${ap} approved · ${di} discarded · showing ${shown})`;
+ document.getElementById("counts").textContent=`${ap} approved · ${di} discarded`;
+}
+document.getElementById("fFile").onchange=render;
+document.getElementById("fState").onchange=render;
+document.getElementById("reset").onclick=()=>{if(confirm("Clear all my decisions on this device?")){D={};save();render()}};
+document.getElementById("export").onclick=()=>{
+ const out={exported_at:new Date().toISOString(),session:"20261206_dua",rule:"labels from script order; ASR check only",
+  approved:[],discarded:[]};
+ CARDS.forEach(c=>{const d=D[c.id];if(!d)return;
+  if(d.status==="approved")out.approved.push({id:c.id,file:c.file,interval:c.interval,start:c.start,end:c.end,clap_at:c.clap_at,spoken:c.spoken,label:d.label,suggestion:c.suggestion,agreed:d.label===(c.suggestion||"\0")});
+  else out.discarded.push({id:c.id,file:c.file,interval:c.interval,start:c.start,end:c.end,spoken:c.spoken,reason:d.reason})});
+ const b=new Blob([JSON.stringify(out,null,1)],{type:"application/json"});
+ const a=document.createElement("a");a.href=URL.createObjectURL(b);a.download="dua_decisions.json";a.click();
+};
+</script>
+</body>
+</html>
