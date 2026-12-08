@@ -3,241 +3,88 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>ampixa labs · kura playground</title>
-<meta name="description" content="Playground for Kura, the Nepali/English phone voice agent: test the TTS number reader and the turn-taking rules with real outputs from the actual Python. No models, nothing uploaded.">
+<title>ampixa labs · kura · talk to it</title>
+<meta name="description" content="Talk to Kura, Ampixa's Nepali/English phone voice agent. The live agent runs on k2 and is served at kura.zapper.cloud; this page puts the real client in front of you, with a local no-model fallback.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=IBM+Plex+Mono:wght@400;600&family=Noto+Sans+Devanagari:wght@500;700&family=Rubik+Vinyl&display=swap">
 <link rel="stylesheet" href="../assets/ampixa.css">
 <style>
-:root{--paper:#faf5ea;--card:#fffdf6;--ink:#191817;--ink2:#5e5a57;--rule:#d8d2c2;--crimson:#dc143c;--lane:#1a7f4b;--amber:#b97b00;--soft:#efe9d8}
-body{font:16px/1.55 Georgia,serif}
-.hide{display:none!important}
-/* sections and stage cards */
-.stage{display:grid;gap:10px}
-.stage .card{display:grid;gap:4px}
-.stage .card .nm{font:700 18px Georgia,serif}
-.stage .card .uses{font:13px "IBM Plex Mono",monospace;color:var(--ink2)}
-.stage .card .pill{justify-self:start;margin-top:4px}
+.actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.actions .ghost{background:var(--card)}
+.talkframe{width:100%;border:3px solid var(--ink);background:var(--card);min-height:560px;margin-top:14px;box-shadow:4px 4px 0 var(--ink)}
+.talkframe iframe{width:100%;height:720px;border:0;display:block;background:#fff}
+.talkframe .placeholder{display:grid;place-items:center;min-height:560px;gap:10px;text-align:center;color:var(--ink2);padding:24px}
+.talkframe .placeholder b{color:var(--ink);font-size:18px}
+.terminal{font:13px "IBM Plex Mono",monospace;background:var(--ink);color:var(--paper);padding:14px 16px;overflow-x:auto;border:2px solid var(--ink)}
+.terminal .c{color:var(--soft)}
+.terminal .cmt{color:#8a8a85}
 .pipeline{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px}
-/* normaliser */
-.chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 14px}
-.chips button{border:2px solid var(--ink);background:var(--card);padding:5px 10px;font:12px "IBM Plex Mono",monospace;cursor:pointer}
-.chips button.sel{background:var(--ink);color:var(--paper)}
-.nr{display:grid;gap:12px}
-.group{border:2px solid var(--ink);background:var(--card);box-shadow:4px 4px 0 var(--ink);padding:12px 14px}
-.group h4{margin:0 0 2px;font:700 18px Georgia,serif}
-.group .cnt{font:11px "IBM Plex Mono",monospace;color:var(--ink2);text-transform:uppercase;letter-spacing:.08em}
-.rows{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:10px}
-.row{display:flex;gap:6px;align-items:baseline;font:14px "IBM Plex Mono",monospace;border:1.5px solid var(--rule);background:#fff;padding:2px 8px}
-.row .in{color:var(--ink2)}
-.row .out{font-family:"Noto Sans Devanagari",sans-serif;color:var(--ink)}
-.row .out.en{font-family:Georgia,serif}
-.row .out.tag{font-family:"IBM Plex Mono",monospace;color:var(--crimson)}
-/* try box */
-.trybox{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:end;max-width:720px}
-.trybox label{display:grid;gap:6px}
-.trybox input{font:18px "Noto Sans Devanagari",sans-serif;padding:10px 12px}
-.tryout{margin-top:12px;font:15px Georgia,serif}
-.tryout .hit{display:grid;gap:2px;border-left:3px solid var(--lane);padding:4px 0 4px 12px;margin:6px 0}
-.tryout .miss{color:var(--ink2)}
-.tryout code{font:12px "IBM Plex Mono",monospace;background:var(--soft);padding:1px 5px;border:1px solid var(--rule)}
-/* turn tables */
-.verdict{font:600 13px "IBM Plex Mono",monospace;white-space:nowrap}
-.verdict.trivial{color:var(--lane)}.verdict.material{color:var(--crimson)}.verdict.interrupt{color:var(--crimson)}.verdict.backchannel{color:var(--lane)}
-.rule{font:11px "IBM Plex Mono",monospace;color:var(--amber);text-transform:uppercase;letter-spacing:.06em}
-.gapgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px}
-.gapgrid .card{display:grid;gap:6px}
-.gapgrid .card b{font:700 18px Georgia,serif}
-.gapgrid .card span{font-size:14.5px;color:var(--ink2)}
-.gapgrid .card .prio{font:11px "IBM Plex Mono",monospace;color:var(--crimson);text-transform:uppercase;letter-spacing:.06em}
-.kbdcmd{font:12px "IBM Plex Mono",monospace;background:var(--soft);border:1px solid var(--rule);padding:2px 6px}
-@media(max-width:640px){.trybox{grid-template-columns:1fr}}
+.pipeline .card{display:grid;gap:4px}
+.pipeline .card .nm{font:700 18px Georgia,serif}
+.pipeline .card .uses{font:13px "IBM Plex Mono",monospace;color:var(--ink2)}
+.pipeline .card .pill{justify-self:start;margin-top:4px}
+.linkrow{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
+@media(max-width:640px){.talkframe iframe{height:560px}}
 </style>
 </head>
 <body>
 <div class="wrap">
 <header class="top">
-  <div class="brand"><a href="./">ampixa labs</a></div>
-  <nav class="mono"><a href="#normaliser">normaliser</a><a href="#turns">turn policy</a><a href="#pipeline">pipeline</a><a href="#next">what to test next</a></nav>
+  <div class="brand"><a href="../">ampixa labs</a></div>
+  <nav class="mono"><a href="#talk">talk</a><a href="#pipeline">pipeline</a><a href="#local">run locally</a><a href="../kuraonweb/">report</a><a href="./normaliser/">inspect rules</a></nav>
 </header>
 
 <section class="hero">
-  <div class="kicker">kura · नेपाली/english phone voice agent · playground</div>
+  <div class="kicker">kura · नेपाली/english phone voice agent · live</div>
   <h1>ampixa <span class="accent">kura</span></h1>
-  <p class="sub">Test the two parts of Kura that run without a GPU — the <b>TTS number reader</b> and the <b>turn-taking rules</b> — with real outputs from the actual Python (<code class="kbdcmd">kura_core.text.numbers</code> · <code class="kbdcmd">kura_controller.turn_policy</code>). No models, no k2 files, nothing uploaded. Everything below was produced by the real engine, not a reimplementation.</p>
+  <p class="sub">Talk to the <b>real</b> agent. Kura is the Nepali/English phone-style voice assistant — Khalti payments, Money&nbsp;Mitra (NEPSE), Live&nbsp;Jyotish, Sarkari&nbsp;Sewa and free talk — running on k2 and served at <code class="mono" style="font-size:13px">kura.zapper.cloud</code>. This page is the same client, in front of the ampixa look.</p>
 </section>
 
-<h2 id="normaliser">normaliser</h2>
-<p>When the LLM writes a number, a date, a code or an amount, the TTS front end rewrites it the way a Nepali speaker actually says it. Type a number or phrase below, or browse the real outputs. <span class="mono" style="font-size:12px;color:var(--ink2)">generated <span id="genAt">—</span> · <span id="genSrc">—</span></span></p>
-
+<h2 id="talk">talk to kura</h2>
 <div class="card">
-  <div class="trybox">
-    <label>try your own <span class="mono" style="font-size:11px;color:var(--ink2)">exact match against the offline library</span>
-      <input id="try" class="np" type="text" placeholder="e.g. 4250.75  ·  9841234567  ·  दोस्रो हजार छब्बीस" autocomplete="off">
-    </label>
-    <button id="tryBtn">test</button>
+  <p style="margin-top:0">The live agent is behind the password gate. Open it in its own tab for the most reliable call, or load it inline below.</p>
+  <div class="actions">
+    <a class="btn" href="https://kura.zapper.cloud/" target="_blank" rel="noopener">open live · new tab ↗</a>
+    <button id="load" class="btn ghost" type="button">load right here</button>
+    <span class="mono" style="font-size:12px;color:var(--ink2)">mic + speaker needed · the gate password is yours, never sent here</span>
   </div>
-  <div id="tryout" class="tryout"></div>
+  <div id="frame" class="talkframe">
+    <div class="placeholder">
+      <div><b>kura is not loaded yet</b></div>
+      <div>Press “load right here”, or “open live · new tab” for the gate to keep you signed in<br>(browsers block the gate’s cookie inside an embedded window).</div>
+      <div class="mono" style="font-size:12px">real ASR · TTS · LLM · tools · RAG — the k2 stack</div>
+    </div>
+  </div>
+  <p class="note" style="margin-top:14px"><b>Heads-up.</b> Safari and Chrome block third-party cookies, so the password gate may not keep you signed in inside this embedded window. If it logs you straight back out, use <b>open live · new tab</b> — that always works, and it is the exact same agent.</p>
 </div>
 
-<div id="chips" class="chips"></div>
-<div id="nr" class="nr"></div>
-
-<h2 id="turns">turn policy</h2>
-<p>Two decisions the floor controller makes from recognised text alone, with the same rules live runs (<code class="kbdcmd">kura_controller/turn_policy.py</code>).</p>
-
-<h3>streaming → final: does the second pass change the answer?</h3>
-<p class="sub" style="font-size:15px">After TWO-PASS2 re-decodes a turn with the full-context recognizer, <code class="kbdcmd">final_change()</code> decides whether the difference is <b class="verdict trivial">trivial</b> (keep the reply) or <b class="verdict material">material</b> (replan). The first rule that fires wins.</p>
-<div class="tbl"><table>
-  <thead><tr><th>streaming (partial)</th><th>final (full context)</th><th>verdict</th><th>rule</th></tr></thead>
-  <tbody id="fcRows"></tbody>
-</table></div>
-
-<h3>while a reply is paused: backchannel or interruption?</h3>
-<p class="sub" style="font-size:15px"><code class="kbdcmd">pause_words()</code> reads what the caller said over the pause and decides if it is a real interruption (<b class="verdict interrupt">interrupt</b>) or only a backchannel like हजुर (<b class="verdict backchannel">keep speaking</b>).</p>
-<div class="tbl"><table>
-  <thead><tr><th>caller said (during the pause)</th><th>verdict</th><th>content words</th></tr></thead>
-  <tbody id="pwRows"></tbody>
-</table></div>
-
-<h2 id="pipeline">pipeline</h2>
-<p class="sub">The Kura call path, one card per stage, with what it uses today and whether it is measured.</p>
+<h2 id="pipeline">what you are talking to</h2>
+<p class="sub">One call, end to end. Each stage below runs on k2; the pill says whether it has a measurement today.</p>
 <div id="pipeline" class="pipeline"></div>
 
-<h2 id="next">what to test next</h2>
-<p class="sub">The five things Kura does not yet measure — each maps to one of the priorities. These are the evals to build before trusting any improvement.</p>
-<div id="gaps" class="gapgrid"></div>
-<div class="note" style="margin-top:14px"><b>Honesty rule.</b> This page only shows outputs the real Python produced. If an input is not in the offline library, it says so and gives you the one-liner to run the real engine — it never guesses.</div>
+<h2 id="local">no k2? run the pipeline locally</h2>
+<p class="sub">The same server code with <b>fake</b> ASR / head / TTS and a stub LLM — it exercises the real pipeline (mic → VAD → controller → playout), but it does <b>not</b> transcribe your speech or speak a real reply. Useful when k2 is down or you want the internals on your own machine.</p>
+<div class="terminal"><span class="cmt"># 1. a stub LLM, then the dev server (real server code, fake engines)</span><br>
+<span class="c">cd</span> ~/Documents/Labs/Ampixa/kura<br>
+<span class="c">/opt/homebrew/bin/python3.12 -m harness.stub_llm2611 --port 19021 &amp;</span><br>
+<span class="c">/opt/homebrew/bin/python3.12 -m kura_server.dev_server --home /tmp/kura_dev_home --port 19020 --llm-url http://127.0.0.1:19021/v1 --llm-model stub --sessions-dir /tmp/kura_dev_sessions --calib-dir /tmp/kura_dev_calib &amp;</span><br>
+<span class="cmt"># 2. open http://localhost:19020/ (the mic needs localhost or https)</span><br>
+<span class="cmt"># 3. drive a scripted call to see the pipeline respond</span><br>
+<span class="c">/opt/homebrew/bin/python3.12 -m harness.scripted_call --port 19020 --seconds 12</span></div>
 
-<footer><span>ampixa labs · kura playground</span><span id="footSrc">—</span></footer>
+<h2 id="more">also here</h2>
+<div class="linkrow">
+  <a class="route card" href="../kuraonweb/" style="text-decoration:none;color:var(--ink);display:grid;gap:4px"><span class="path" style="font:600 13px 'IBM Plex Mono',monospace;color:var(--crimson)">/ampixa/kuraonweb/</span><b style="font:700 20px Georgia,serif">improvement report</b><span style="color:var(--ink2)">Ranked, evidence-backed improvements for Kura, with per-stage state and the evals to build.</span></a>
+  <a class="route card" href="./normaliser/" style="text-decoration:none;color:var(--ink);display:grid;gap:4px"><span class="path" style="font:600 13px 'IBM Plex Mono',monospace;color:var(--crimson)">/ampixa/kura-playground/normaliser/</span><b style="font:700 20px Georgia,serif">inspect the rules</b><span style="color:var(--ink2)">The TTS number reader and the turn-taking rules, with real outputs from the actual Python.</span></a>
 </div>
 
-<script src="data.js"></script>
+<footer><span>ampixa labs · kura</span><span>live: kura.zapper.cloud</span></footer>
+</div>
+
 <script>
 (function () {
   "use strict";
-  var D = window.KURA_DATA || {normaliser: [], turnPolicy: {finalChange: [], pauseWords: []}};
-  var np = D.normaliser || [];
-  var fc = (D.turnPolicy && D.turnPolicy.finalChange) || [];
-  var pw = (D.turnPolicy && D.turnPolicy.pauseWords) || [];
-
-  function el(tag, cls, text) {
-    var e = document.createElement(tag);
-    if (cls) e.className = cls;
-    if (text != null) e.textContent = text;
-    return e;
-  }
-
-  // footer / meta
-  if (D.generated) { var g = document.getElementById("genAt"); if (g) g.textContent = D.generated; }
-  if (D.source) { var s = document.getElementById("genSrc"); if (s) s.textContent = D.source; var f = document.getElementById("footSrc"); if (f) f.textContent = D.source; }
-
-  // group normaliser rows by category, in first-seen order
-  var groups = [];
-  var order = [];
-  np.forEach(function (r) {
-    var c = r.cat;
-    if (order.indexOf(c) < 0) { order.push(c); groups.push({cat: c, rows: []}); }
-    groups[order.indexOf(c)].rows.push(r);
-  });
-
-  // category chips (all + each)
-  var chips = document.getElementById("chips");
-  function chip(label, key) {
-    var b = el("button", key === "all" ? "sel" : "", label);
-    b.type = "button";
-    b.onclick = function () {
-      Array.prototype.forEach.call(chips.children, function (c) { c.classList.remove("sel"); });
-      b.classList.add("sel");
-      renderNr(key);
-    };
-    chips.appendChild(b);
-  }
-  chip("all · " + np.length, "all");
-  groups.forEach(function (g) { chip(g.cat + " · " + g.rows.length, g.cat); });
-
-  function isNepali(s) { return /[ऀ-ॿ]/.test(s); }
-
-  function rowCell(inTxt, outTxt) {
-    var r = el("span", "row");
-    var i = el("span", "in", inTxt);
-    var arrow = el("span", "", "→");
-    var o = el("span", "out" + (isNepali(outTxt) ? "" : " en") + (/^(ne|en)$/.test(outTxt) ? " tag" : ""), outTxt);
-    r.appendChild(i); r.appendChild(arrow); r.appendChild(o);
-    return r;
-  }
-
-  var nr = document.getElementById("nr");
-  function renderNr(key) {
-    nr.innerHTML = "";
-    groups.forEach(function (g) {
-      if (key !== "all" && g.cat !== key) return;
-      var box = el("div", "group");
-      var h = el("h4", "", g.cat);
-      var c = el("div", "cnt", g.rows.length + " real outputs");
-      box.appendChild(h); box.appendChild(c);
-      var rows = el("div", "rows");
-      g.rows.forEach(function (r) { rows.appendChild(rowCell(r.in, r.out)); });
-      box.appendChild(rows);
-      nr.appendChild(box);
-    });
-  }
-  renderNr("all");
-
-  // try-your-own: exact match on the "in" field (case-insensitive, trimmed)
-  var tryInput = document.getElementById("try");
-  var tryout = document.getElementById("tryout");
-  function runTry() {
-    var q = (tryInput.value || "").trim();
-    tryout.innerHTML = "";
-    if (!q) { tryout.appendChild(el("div", "miss", "type something above, or press test.")); return; }
-    var hits = np.filter(function (r) { return String(r.in).toLowerCase() === q.toLowerCase(); });
-    if (hits.length) {
-      hits.forEach(function (h) {
-        var hit = el("div", "hit");
-        var line1 = el("div", "", h.in + "  →  ");
-        var o = el("span", "out" + (isNepali(h.out) ? "" : " en") + (/^(ne|en)$/.test(h.out) ? " tag" : ""), h.out);
-        line1.appendChild(o);
-        hit.appendChild(line1);
-        hit.appendChild(el("div", "cnt", h.cat));
-        tryout.appendChild(hit);
-      });
-    } else {
-      var miss = el("div", "miss");
-      miss.appendChild(el("div", "", "not in the offline library — the real engine can answer it:"));
-      miss.appendChild(el("div", "", "run the normaliser: "));
-      miss.appendChild(el("code", "", "/opt/homebrew/bin/python3.12 -c \"import sys;sys.path.insert(0,'~/Documents/Labs/Ampixa/kura');import kura_core.text.numbers as N;print(N.read_number('" + q.replace(/'/g, "") + "'))\""));
-      tryout.appendChild(miss);
-    }
-  }
-  document.getElementById("tryBtn").onclick = runTry;
-  tryInput.addEventListener("keydown", function (e) { if (e.key === "Enter") runTry(); });
-
-  // turn-policy tables
-  function verdictPill(material) { return el("span", "verdict " + (material ? "material" : "trivial"), material ? "material" : "trivial"); }
-  var fcRows = document.getElementById("fcRows");
-  fc.forEach(function (r) {
-    var tr = document.createElement("tr");
-    var t1 = el("td"); t1.appendChild(el("span", "np", r.streaming));
-    var t2 = el("td"); t2.appendChild(el("span", "np", r.final));
-    var t3 = el("td"); t3.appendChild(verdictPill(r.material));
-    var t4 = el("td"); t4.appendChild(el("span", "rule", r.rule || (r.material ? "—" : "none")));
-    tr.appendChild(t1); tr.appendChild(t2); tr.appendChild(t3); tr.appendChild(t4);
-    fcRows.appendChild(tr);
-  });
-
-  var pwRows = document.getElementById("pwRows");
-  pw.forEach(function (r) {
-    var tr = document.createElement("tr");
-    var t1 = el("td"); t1.appendChild(el("span", "np", r.text));
-    var t2 = el("td"); t2.appendChild(el("span", "verdict " + (r.interruption ? "interrupt" : "backchannel"), r.interruption ? "interrupt" : "backchannel"));
-    var t3 = el("td"); t3.appendChild(el("span", "np", r.content.length ? r.content.join(" · ") : "—"));
-    tr.appendChild(t1); tr.appendChild(t2); tr.appendChild(t3);
-    pwRows.appendChild(tr);
-  });
-
-  // pipeline
   var stages = [
-    {nm: "AEC / VAD", uses: "linear AEC (NLMS + Wiener) in a child · Silero v5, 512-sample windows", measured: true, mtext: "measured: echo energy, real-call cuts"},
+    {nm: "AEC / VAD", uses: "linear AEC (NLMS + Wiener) · Silero v5, 512-sample windows", measured: true, mtext: "measured: echo energy, real-call cuts"},
     {nm: "streaming ASR + 2nd pass", uses: "sherpa-onnx int8 Zipformer2 · greedy partials + full-context beam-4 pass", measured: false, mtext: "NOT measured for accuracy (no WER/CER)"},
     {nm: "end-of-turn (head C)", uses: "GRU over encoder taps · P(shift) every 80 ms · threshold 0.50", measured: true, mtext: "measured: H-RT1, G-EPOWN, G-EPID"},
     {nm: "floor control", uses: "HatController (pure) + TURNS1/fix4b text rules + echo-word veto", measured: true, mtext: "measured: G-EPOWN, P-replay"},
@@ -248,31 +95,23 @@ body{font:16px/1.55 Georgia,serif}
   ];
   var pipe = document.getElementById("pipeline");
   stages.forEach(function (s) {
-    var c = el("div", "card");
-    c.appendChild(el("div", "nm", s.nm));
-    c.appendChild(el("div", "uses", s.uses));
-    var p = el("span", "pill " + (s.measured ? "ok" : "no"), s.measured ? "measured" : "gap");
-    c.appendChild(p);
-    c.appendChild(el("div", "cnt", s.mtext));
+    var c = document.createElement("div");
+    c.className = "card";
+    var nm = document.createElement("div"); nm.className = "nm"; nm.textContent = s.nm;
+    var uses = document.createElement("div"); uses.className = "uses"; uses.textContent = s.uses;
+    var p = document.createElement("span"); p.className = "pill " + (s.measured ? "ok" : "no"); p.textContent = s.measured ? "measured" : "gap";
+    var mt = document.createElement("div"); mt.className = "cnt"; mt.textContent = s.mtext;
+    c.appendChild(nm); c.appendChild(uses); c.appendChild(p); c.appendChild(mt);
     pipe.appendChild(c);
   });
 
-  // gaps
-  var gaps = [
-    {prio: "priority 2 · asr accuracy", b: "Nepali ASR WER/CER", span: "No accuracy gate anywhere. The only CER in the repo is for TTS voices (clip read-back)."},
-    {prio: "priority 1 · latency", b: "end-to-end latency", span: "Measured per component (LLM first-token, head compute, loop lag) — never mic → speaker."},
-    {prio: "priority 1 + 4 · quality", b: "task success (containment)", span: "m2_score checks 'right tool + spoke', not whether the caller's problem was solved."},
-    {prio: "priority 4 · naturalness", b: "TTS MOS / listening", span: "P-text proves determinism, not that the number reader sounds right to a Nepali ear."},
-    {prio: "priority 3 · quality", b: "RAG recall + faithfulness", span: "The 731-chunk Khalti KB has hand-tuned heuristics but no measured recall@k."}
-  ];
-  var gg = document.getElementById("gaps");
-  gaps.forEach(function (g) {
-    var c = el("div", "card");
-    c.appendChild(el("div", "prio", g.prio));
-    c.appendChild(el("b", "", g.b));
-    c.appendChild(el("span", "", g.span));
-    gg.appendChild(c);
-  });
+  var loaded = false;
+  document.getElementById("load").onclick = function () {
+    var f = document.getElementById("frame");
+    if (loaded) { return; }
+    f.innerHTML = '<iframe src="https://kura.zapper.cloud/" title="Kura voice agent" allow="microphone; autoplay; clipboard-read; clipboard-write" referrerpolicy="no-referrer"></iframe>';
+    loaded = true;
+  };
 })();
 </script>
 </body>
