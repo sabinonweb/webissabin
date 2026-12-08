@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ampixa labs · kura improvement report</title>
+<meta name="description" content="Ranked, evidence-backed improvement report for Kura, Ampixa's Nepali/English phone voice agent: current state, state of the art, gap analysis, and measurement gaps.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=IBM+Plex+Mono:wght@400;600&family=Noto+Sans+Devanagari:wght@500;700&family=Rubik+Vinyl&display=swap">
+<link rel="stylesheet" href="../assets/ampixa.css">
+<style>
+.report{font-size:15.5px}
+.report h1{font-size:32px}
+.report h2{margin-top:34px}
+.report h3{font-size:13px}
+.report p{max-width:80ch}
+.report ul,.report ol{max-width:80ch;padding-left:1.4em}
+.report li{margin:3px 0}
+.report hr{border:none;border-top:2px solid var(--rule);margin:26px 0}
+.report code{font:12px "IBM Plex Mono",monospace;background:var(--soft);border:1px solid var(--rule);padding:0 5px;border-radius:0;color:var(--ink)}
+.report a{color:var(--crimson)}
+.report strong{color:var(--ink)}
+.report blockquote{border-left:3px solid var(--crimson);margin:10px 0;padding:2px 0 2px 14px;color:var(--ink2)}
+.report .tbl{overflow-x:auto;margin:12px 0}
+.report table{font-size:13.5px;min-width:640px}
+.report table td code,.report table th code{background:transparent;border:none;padding:0}
+/* fact labels: repo / source / inference */
+.lbl{font:600 10px "IBM Plex Mono",monospace;letter-spacing:.06em;text-transform:uppercase;border:1.5px solid currentColor;padding:1px 6px;white-space:nowrap;background:transparent!important;border-radius:0}
+.lbl.repo{color:var(--crimson)}
+.lbl.src{color:var(--amber)}
+.lbl.inf{color:var(--lane)}
+.legend{display:flex;flex-wrap:wrap;gap:8px 18px;font:12px "IBM Plex Mono",monospace;color:var(--ink2);margin:10px 0 4px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.meta{font:12px "IBM Plex Mono",monospace;color:var(--ink2);display:grid;gap:2px;margin:10px 0 0;border-left:3px solid var(--rule);padding-left:12px}
+.meta b{color:var(--ink)}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header class="top">
+  <div class="brand"><a href="../">ampixa labs</a></div>
+  <nav class="mono"><a href="../">ampixa</a><a href="../kura-playground/">playground</a><a href="./report.md">source (.md)</a></nav>
+</header>
+
+<section class="hero">
+  <div class="kicker">kura · नेपाली/english phone voice agent · improvement report</div>
+  <h1>ampixa <span class="accent">kura</span> report</h1>
+  <p class="sub">Ranked, evidence-backed improvements for Kura, with the current state of every pipeline stage, the state of the art as of late 2026, a gap analysis, and the evals to build before trusting any change.</p>
+  <div class="legend">
+    <span><code class="lbl repo">repo</code> fact found in the repo</span>
+    <span><code class="lbl src">source</code> fact from an external source</span>
+    <span><code class="lbl inf">infer</code> my inference (not a fact)</span>
+  </div>
+</section>
+
+<article class="report">
+<p><strong>Date:</strong> 2026-12-07 · <strong>Scope:</strong> deep research on the <code>reshape-v1</code> snapshot of <code>kura</code> (live <code>main</code> <code>ea1cb47</code>).
+<strong>Priorities (as given):</strong> 1) end-to-end latency · 2) Nepali ASR accuracy · 3) cost per concurrent call · 4) conversational naturalness.
+<strong>Rules applied:</strong> repo facts vs. source facts vs. inference are labelled <code class="lbl repo">[REPO]</code> / <code class="lbl src">[SOURCE]</code> / <code class="lbl inf">[INFER]</code>. No code was changed. No decision was made — options and trade-offs only.</p>
+<hr />
+<h2>0. One-page summary — top 5 recommendations</h2>
+<ol>
+<li>
+<p><strong>Build the two missing evals before anything else</strong> — a Nepali ASR WER/CER gate and an end-to-end (mic→speaker) latency breakdown. Priority #2 (ASR accuracy) currently has <strong>zero</strong> measurement in the repo, and priority #1 (latency) is measured only per-component (LLM first-token, head-C compute, loop lag), never end-to-end. <code class="lbl repo">[REPO]</code> The scaffolding already exists (session recordings, <code>trace.jsonl</code> timestamps, <code>harness/</code> replay/score pattern); these are small, additive scorers. This is the highest-leverage move because it converts every other candidate from "guess" to "measurable".</p>
+</li>
+<li>
+<p><strong>ASR hotword/context biasing for the Khalti domain</strong> (<code>escrow/केवाइसी/KYC/OTP/refund</code>…). <code class="lbl repo">[REPO]</code> The prompts themselves document these as recurring recognition errors, and <code>asr.py</code> runs <code>hotwords=False</code>. <code class="lbl src">[SOURCE]</code> Contextual biasing is a production-proven technique (sherpa-onnx ships it; it is off by default here). Cheap, low-risk, and directly attacks a known failure class without touching the model.</p>
+</li>
+<li>
+<p><strong>Use the 4 already-provisioned LLM slots: raise the worker pool 2 → 4.</strong> <code class="lbl repo">[REPO]</code> llama-server runs <code>-np 4</code> (4 slots × 8192) but <code>config.json</code> lists only 2 workers (<code>8831</code>, <code>8832</code>); <code>k2_runtime/multiuser_v1/README.md</code> already describes and validated 4 concurrent callers. <code class="lbl inf">[INFER]</code> This roughly doubles throughput per machine (priority #3) at near-zero code cost, <strong>if</strong> CPU (ASR/TTS/head are CPU-bound) holds up — which is exactly what <code>G-MEM</code>/<code>memsoak2612a</code> exist to verify.</p>
+</li>
+<li>
+<p><strong>A task-success ("containment") eval, then use it to drive LLM + RAG changes.</strong> <code class="lbl repo">[REPO]</code> The only task-level gate (<code>harness/m2_score.py</code>) checks "right tool was called + agent spoke + Devanagari-only", not whether the caller's problem was actually resolved. <code class="lbl src">[SOURCE]</code> VAmoS Bench (arXiv:2607.27453) defines the missing thing — stateful, assertable outcomes with real tool side-effects. Without this, no LLM or RAG "improvement" can be trusted to help callers.</p>
+</li>
+<li>
+<p><strong>De-risk the TTS normaliser, which is the active bug source.</strong> <code class="lbl repo">[REPO]</code> Every commit since 2026-11-28 (X3 normaliser, codes, double digits, ordinal years) is a normaliser fix — clear evidence of whack-a-mole on Nepali number/date/ordinal reading. <code class="lbl inf">[INFER]</code> A systematic pass (or a test-driven expansion of <code>x3_cases.jsonl</code>) is a direct conversational-naturalness win and cheaper than any model swap.</p>
+</li>
+</ol>
+<p><strong>Deliberately NOT recommended (see §4.4):</strong> speculative decoding, a full-duplex/speech-to-speech rewrite, cloud ASR/LLM APIs, and a larger (&gt;4B) LLM.</p>
+<hr />
+<h2>1. Current state, per pipeline stage</h2>
+<p>Legend: "Measured today" = which harness/gate/fixture. "Numbers" = what is recorded in-repo (gate <em>results</em> are written to k2 paths, not committed — <code class="lbl repo">[REPO]</code> the repo holds thresholds and fixture definitions, not the PASS/FAIL outputs).</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Stage</th>
+<th>Uses now <code class="lbl repo">[REPO]</code></th>
+<th>Measured today <code class="lbl repo">[REPO]</code></th>
+<th>Known weaknesses <code class="lbl repo">[REPO]</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>AEC / VAD</td>
+<td>Linear AEC (NLMS + Wiener post-filter) in a child process (<code>echo_child.py</code>, arm <code>linear</code>); Silero v5 VAD on 512-sample windows (<code>vad.py</code>)</td>
+<td><code>tests/asr/test_aec_post.py</code> (real-call cut, energy-drop ≥3 dB), <code>test_echo_recal.py</code>; <code>harness/echo_recal/</code></td>
+<td>AEC3 arm interpreter missing on k2 (runs linear); AEC thresholds are coupled to the TTS voice — any TTS change requires full echo recalibration (<code>ops/TTS_CHANGE_CHECKLIST.md</code>)</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Streaming ASR + second pass</td>
+<td>sherpa-onnx int8 <strong>Zipformer2 transducer</strong> (<code>asr.py</code>), streaming greedy 320 ms chunks / left-context 128 (step-55000) + full-context <code>modified_beam_search</code> (beam 4, step-95000) over a Silero-segmented ring, 240 ms deadline (<code>asr.py</code>, <code>server.py</code>)</td>
+<td><strong>None for accuracy.</strong> Only mechanics: <code>test_two_pass2.py</code>, <code>test_echo_veto.py</code>. Model sha256 pinned in code</td>
+<td><strong>No WER/CER gate at all.</strong> <code>hotwords=False</code>. Code-switch script confusion is acknowledged in the prompts (English words arrive in Devanagari). The only CER anywhere in the repo is for TTS <em>voices</em> (clip read-back), not ASR</td>
+</tr>
+<tr>
+<td>3</td>
+<td>End-of-turn detection</td>
+<td>"Turn head C": GRU over GA-55k encoder taps, P(SHIFT) every 80 ms, threshold 0.50, floor 350 ms, fallback 1200 ms (<code>turnhead.py</code>, ARCHITECTURE §2.6)</td>
+<td><code>harness/bench_headc2610.py</code> (H-RT1, per-frame p95 ≤ 40 ms); <code>harness/epid2611.py</code> (G-EPID, endpoint-policy replay byte-identical vs live); <code>harness/score_epown.py</code> (G-EPOWN: EARLY=0, CUT=0)</td>
+<td>Trained on 8 kHz dual-speaker mono, no G2 claim, low-pass is an approximation (<code>turnhead.py</code> docstring); staged <code>turn3_adapter.py</code> unused</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Floor control / interruptions</td>
+<td><code>HatController</code> (pure function of events) + TURNS1/FIX4b text rules (<code>turn_policy.py</code>) + echo-word veto (second ASR on played audio)</td>
+<td>G-EPOWN (barge-in early/cut), P-replay (20 sessions byte-identical), <code>test_kr1_fakes.py</code></td>
+<td>Echo-veto is coupled to the TTS voice (a TTS change produced 10–12 vetoes/call and broke barge-in — <code>TTS_CHANGE_CHECKLIST.md</code>)</td>
+</tr>
+<tr>
+<td>5</td>
+<td>LLM + tools + RAG</td>
+<td><strong>Nemotron-3.5-Bolt-E4B Q4_K_M</strong> GGUF on llama.cpp b11429 (Metal, <code>-c 32768 -np 4 -ngl 99 -fa on -t 4 -tb 4 --cont-batching --no-kv-unified</code>); streaming native tool calls, temp 0, max_tokens 400, seed 0; controller budgets <code>ctx_tokens=4096</code> (<code>llm.py</code>, <code>RUNTIME_DEPENDENCIES.md</code>, <code>lat2610.py</code>)</td>
+<td>G-LAT (<code>lat2610.py</code>: cached first-token p95 ≤ 1.5 s, cold ≤ 2.0 s); G-LAT-TOOL-2 (<code>lattool2612a.py</code>: re-prefill after a tool result ≤ 300 tokens); G-CTX (<code>ctx2610.py</code>); G-MEM (<code>mem2611.py</code>)</td>
+<td>No RAG recall/fidelity eval; no task-success eval; speculative decoding not used; tokenizer likely Devanagari-inefficient (<code class="lbl inf">[INFER]</code>, see §3.3)</td>
+</tr>
+<tr>
+<td>6</td>
+<td>RAG (Khalti KB)</td>
+<td>BM25 + int8 E5 (384-dim) reranker + optional 6-layer cross-encoder over 731 chunks (<code>kb.py</code>, <code>kb_e5.py</code>, <code>rag/khalti_combined</code>)</td>
+<td><strong>None for quality</strong> — only self-integrity (sha256 checks, fallback to BM25)</td>
+<td>Hand-tuned scoring heuristics with no measured recall@k / faithfulness; <code>kb_e5.py</code> and <code>kb_semantic.py</code> self-hash means any edit silently falls back to BM25</td>
+</tr>
+<tr>
+<td>7</td>
+<td>TTS + normaliser</td>
+<td>Pocket TTS <em>student</em> (step 115000, 6 layers, CPU) synthesising 3-word chunks with reset state, seed 42, 24→16 kHz soxr; SentencePiece tokenizer (4000 pieces, unk 0); hand-written Nepali normaliser (<code>tts.py</code>, <code>tts_text.py</code>)</td>
+<td>P-text (925 inputs byte-identical); <code>m2_score.py</code> (Devanagari-only, 0 drops); voice V1 CER QA (<code>voices.py</code>: clip read-back ≤ 15 % public / 35 % internal)</td>
+<td><strong>No MOS / perceptual eval.</strong> Normaliser is the active bug source (all recent commits). TTS is the highest-RTF component <code>[SOURCE i-LAVA]</code>. Any TTS change breaks echo/barge-in</td>
+</tr>
+<tr>
+<td>8</td>
+<td>Playout</td>
+<td>Paced playout, <code>--lead-ms 400</code>, G.711 phone filter (<code>server.py</code>, <code>phone_audio.py</code>)</td>
+<td>H-LOAD (loop-lag quanta &gt; 4 ms ≤ 50); H-REG P2 ambience-idle (no spurious commits)</td>
+<td>—</td>
+</tr>
+<tr>
+<td>9</td>
+<td>Serving / concurrency on k2</td>
+<td>One macOS machine (Apple Silicon + Metal). 2 workers (<code>8831</code>/<code>8832</code>), 1 call each; llama-server 4 slots; supervisor + gateway (<code>k2_runtime/</code>)</td>
+<td>G-MEM, <code>memsoak2612a.py</code> (post-load memory), <code>contention_probe.py</code></td>
+<td>2-call cap despite 4 LLM slots; README says 4 workers, <code>config.json</code> has 2; single-machine SPOF; exact SoC/RAM not recorded in repo</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Overall measurement posture <code class="lbl repo">[REPO]</code>:</strong> the codebase has an unusually rigorous <em>component</em> gate culture (G-LAT, G-LAT-TOOL-2, G-EPOWN, G-EPID, H-RT1, G-CTX, G-MEM, H-LOAD) plus byte-identical parity bars (P-tests 1485 pass / 6 skip / 8 known-fail; P-replay 20/20; P-text 925). But <strong>none of it measures ASR accuracy, end-to-end latency, task success, TTS naturalness, or RAG quality.</strong> Those five gaps map one-to-one onto the priorities.</p>
+<hr />
+<h2>2. State of the art (late 2026), with links and maturity</h2>
+<p>Maturity tags: <strong>[P]</strong> paper/preprint · <strong>[OW]</strong> open weights/repo · <strong>[PP]</strong> production-proven · <strong>[UN]</strong> Nepali support unverified.</p>
+<h3>2.1 Nepali / low-resource ASR</h3>
+<ul>
+<li><strong>[P] Comparative study of 6 multilingual models on Nepali</strong> (XLSR-53, IndicWav2Vec, MMS-1B, Whisper-Medium, Whisper-Large-v3-Turbo, Conformer-Hi), identical protocol on SLR54 (~165 h): <strong>Whisper-Large-v3-Turbo best at 14.76 % WER</strong>; reports WER/CER/RTF on three test sets. arXiv:2608.12327.</li>
+<li><strong>[P] Nepali-English code-mixed ASR</strong>: adapting SraVaani (449 M hybrid TDT-CTC) on 172.8 h → WER 48.6 % → <strong>17.1 %</strong> (12-epoch 16.3 %, ≈ Whisper fine-tune 16.4 %). Key finding: the pretrained tokenizer lacks digits/symbols; they generate Nepali/English number readings. arXiv:2611.13512.</li>
+<li><strong>[P] Code-switched podcast benchmark</strong> (13,044 spontaneous utterances, 15.45 h): documents <strong>script confusion</strong> and elevated WER at language switch points; synthetic-to-real adaptation. Directly matches Kura's documented failure mode. arXiv:2610.30860.</li>
+<li><strong>[P] Survey of Nepali ASR</strong> (2024): datasets, tech, obstacles. arXiv:2402.03050.</li>
+<li><strong>[OW/PP] Contextual biasing / hotwords</strong> in sherpa-onnx: standard, mature; disabled in Kura (<code>hotwords=False</code>). <code class="lbl repo">[REPO]</code> <code>asr.py</code> line 248.</li>
+<li><strong>[OW] Datasets</strong>: OpenSLR SLR54 (~165 h) <code class="lbl src">[SOURCE]</code>; Common Voice Nepali; FLEURS Nepali; the podcast benchmark above.</li>
+<li><strong>[UN] Any off-the-shelf model's WER on <em>Kura's</em> phone audio (16 kHz, G.711, echo-cleaned, code-switched)</strong> — none of the papers use this exact condition. Treat all numbers above as ceiling references, not Kura numbers.</li>
+</ul>
+<h3>2.2 Nepali / low-resource TTS</h3>
+<ul>
+<li><strong>[P/OW] Swarlekha</strong> — Nepali adaptation of Resemble AI's Chatterbox (Devanagari BPE tokenizer + LoRA on the speech-token predictor). arXiv:2612.02468. <code>[UN]</code> MOS on phone audio.</li>
+<li><strong>[PP] Kyutai Mimi/Pocket TTS lineage</strong> — Kura's TTS is explicitly "distilled from Kyutai's Pocket TTS" <code class="lbl repo">[REPO]</code> (<code>tts.py</code> docstring, IDENTITY_RULE in <code>modes.py</code>). Mimi codec + RVQ.</li>
+<li><strong>[P] i-LAVA</strong> — analyses a low-latency V-2-V stack and finds <strong>TTS is the highest-impact component on RTF</strong>; halving latency by cutting Mimi RVQ iterations/codebooks. arXiv:2509.20971. This is the strongest evidence that Kura's latency lever #1 is the TTS decoder, not the LLM.</li>
+</ul>
+<h3>2.3 Full-duplex / speech-to-speech vs cascaded, and turn-taking</h3>
+<ul>
+<li><strong>[P] BayLing-Duplex</strong> — single autoregressive LLM decides listen/speak/stop, no external VAD. arXiv:2606.14528.</li>
+<li><strong>[P] Full-Duplex-Bench v1.5</strong> — automated evaluation of overlap handling across four scenarios (interruption, backchannel, talking-to-others, background speech). arXiv:2507.23159.</li>
+<li><strong>[P] TurnMaster</strong> — synthetic spoken-dialogue benchmark for end-of-turn detection with a response-time-conditioned streaming Conformer-Transducer. arXiv:2612.05554.</li>
+<li><strong>[P] TurnNat</strong> — automatic (likelihood-based) evaluation of turn-taking naturalness. arXiv:2607.01345.</li>
+<li><code class="lbl inf">[INFER]</code> These are the benchmarks/models to <em>compare against</em> Kura's head-C, but none is drop-in for a Nepali phone agent; full-duplex S2S on Nepali is <strong>unverified</strong>.</li>
+</ul>
+<h3>2.4 LLM serving for low latency</h3>
+<ul>
+<li><strong>[P]</strong> Speculative decoding (foundational: arXiv:2203.16487; survey: 2401.07851). <code class="lbl inf">[INFER]</code> Weak fit for Kura: replies are short (median 7 words <code class="lbl repo">[REPO]</code> <code>SPOKEN_STYLE</code>), so generation is decode-light and <strong>prefill-dominated</strong> — speculative decoding only speeds decode, and would cost memory (a draft model) on an already-shared Metal GPU.</li>
+<li><strong>[PP]</strong> Prefix/prompt KV-cache reuse — Kura already engineers this hard (<code>prefix_stable</code>, <code>_fit_stable</code>, G-LAT, G-LAT-TOOL-2). <code class="lbl repo">[REPO]</code>.</li>
+<li><strong>[PP]</strong> Quantization — already Q4_K_M <code class="lbl repo">[REPO]</code>; going lower (Q4_0/Q3) is cheap to try but Nepali quality is unverified → must pass G-LAT + a new quality eval.</li>
+<li><strong>[P]</strong> Nepali tokenization is a known bottleneck: "Merge-Based Vocabulary Extension Stalls at the Pre-Tokenizer… Nepali" (arXiv:2610.33016) and "Morphology-Guided Pre-Tokenization for Nepali" (arXiv:2609.33395). <code class="lbl inf">[INFER]</code> A Latin-centric tokenizer inflates tokens/word for Devanagari, which raises <em>both</em> prefill cost and generation length — a first-order latency + quality lever for the E4B model.</li>
+<li><strong>[PP]</strong> Structured/constrained tool calling — already used (native function calling + a no-tools grammar + <code>--jinja</code>). <code class="lbl repo">[REPO]</code>.</li>
+</ul>
+<h3>2.5 RAG for small domain KBs</h3>
+<ul>
+<li><strong>[P/OW] RAGAS</strong> — automated RAG evaluation (faithfulness, relevance). arXiv:2309.15217.</li>
+<li><code class="lbl inf">[INFER]</code> Kura's KB (731 chunks, hand-tuned BM25 + E5 + cross-encoder) is already more elaborate than most; the missing piece is a <strong>retrieval/answer eval</strong>, not a new retriever. There is no evidence a heavier retriever beats it on a 731-doc domain.</li>
+</ul>
+<h3>2.6 Evaluating voice agents</h3>
+<ul>
+<li><strong>[P/OW] VAmoS Bench</strong> — "containment": end-to-end task success with real tool side-effects and assertable outcomes. arXiv:2607.27453. This is the exact gap in Kura.</li>
+<li><strong>[P/OW] RW-Voice-EQ Bench (Hume)</strong> — ASR/TTS/STS/SU evaluated as a <em>profile</em>; shows ASR fails on accent/emotion/noise/conversational conditions that clean-speech benchmarks miss. arXiv:2607.14846.</li>
+<li><strong>[P] LLM-as-judge for voice agents</strong> — reliability/calibration caveats. arXiv:2608.24314.</li>
+<li><strong>[P] i-LAVA</strong> — latency breakdowns for V-2-V (see §2.2).</li>
+</ul>
+<hr />
+<h2>3. Gap analysis and ranked improvements</h2>
+<p>Ranking = (impact on the 4 priorities × confidence) ÷ effort. Each entry: problem → expected gain + evidence → effort (S/M/L) → risk → what it breaks → how to verify → cheapest 1-day experiment.</p>
+<h3>3.1 Quick wins (do these)</h3>
+<p><strong>Q1 — Nepali ASR WER/CER gate (prerequisite, not an "improvement").</strong>
+- <em>Problem:</em> priority #2 has no measurement; any ASR change today is a blind swap.
+- <em>Gain + evidence:</em> converts ASR from unmeasurable to gated. Evidence = the repo's own gate culture (every other stage is gated). <code class="lbl repo">[REPO]</code> / <code class="lbl inf">[INFER]</code>.
+- <em>Effort:</em> S–M. <em>Risk:</em> low. <em>Breaks:</em> nothing (additive scorer). <em>Verify:</em> reuse <code>harness/score_*.py</code> pattern; ground-truth transcripts from held-out call audio (or Common Voice Nepali / the podcast benchmark as a proxy set).
+- <em>Cheapest experiment:</em> transcribe ~50 held-out Khalti calls (the <code>two_track.wav</code> mic channel already exists in <code>sessions/</code>) and compute WER/CER for the streaming pass and the second pass. One day.</p>
+<p><strong>Q2 — End-to-end latency breakdown.</strong>
+- <em>Problem:</em> priority #1 is measured per-component, never mic→speaker.
+- <em>Gain + evidence:</em> i-LAVA shows the component view hides the real budget; Kura's <code>trace.jsonl</code> already timestamps every event. <code class="lbl src">[SOURCE]</code> / <code class="lbl repo">[REPO]</code>.
+- <em>Effort:</em> S. <em>Risk:</em> low. <em>Breaks:</em> nothing. <em>Verify:</em> a scorer that chains <code>commit → llm_first_token → tool → tts_pcm → release</code> timestamps.
+- <em>Cheapest experiment:</em> replay one scripted call (<code>harness/scripted_call.py</code>) and print the stage-by-stage latencies. One day.</p>
+<p><strong>Q3 — ASR hotword/context biasing for Khalti domain terms.</strong>
+- <em>Problem:</em> <code class="lbl repo">[REPO]</code> prompts list <code>escrow/केवाइसी/KYC/OTP/refund</code> and dictated numbers as recurring errors; <code>hotwords=False</code>.
+- <em>Gain + evidence:</em> contextual biasing is production-proven (sherpa-onnx native). Targets a documented, high-stakes error class (payment IDs, KYC). <code class="lbl src">[SOURCE]</code> / <code class="lbl repo">[REPO]</code>.
+- <em>Effort:</em> S. <em>Risk:</em> low–med (biasing can <em>add</em> errors if over-weighted). <em>Breaks:</em> nothing if flag-gated. <em>Verify:</em> Q1's WER gate on the domain-term subset.
+- <em>Cheapest experiment:</em> enable sherpa-onnx hotwords with the Khalti lexicon and re-run Q1's eval. One day.</p>
+<p><strong>Q4 — Raise the worker pool 2 → 4 to use the 4 LLM slots.</strong>
+- <em>Problem:</em> 2 workers but <code>-np 4</code> slots → half the LLM capacity sits idle (priority #3). <code class="lbl repo">[REPO]</code>.
+- <em>Gain + evidence:</em> README already validated 4 concurrent callers; gates exist to catch regression. <code class="lbl repo">[REPO]</code>.
+- <em>Effort:</em> S (config change). <em>Risk:</em> med — ASR/TTS/head are CPU-bound on one Mac, so 4 calls may contend. <em>Breaks:</em> nothing structurally; could add tail latency under 4-way CPU load. <em>Verify:</em> <code>G-MEM</code>, <code>memsoak2612a</code>, and a 4-way <code>contention_probe</code> + Q2's latency under load.
+- <em>Cheapest experiment:</em> set <code>worker_ports</code> to 4, run the 4-caller probe under load, measure loop-lag (H-LOAD) and first-token (G-LAT) at concurrency 4. One day.</p>
+<p><strong>Q5 — Systematic normaliser pass (finish X3).</strong>
+- <em>Problem:</em> every recent commit is a normaliser fix (X3, codes, double digits, ordinal years) — whack-a-mole on Nepali number/date/ordinal reading. <code class="lbl repo">[REPO]</code> git log.
+- <em>Gain + evidence:</em> direct naturalness win (priority #4); the failure mode (LLM writes "दोस्रो हजार छब्बीस") is demonstrated in the repo's own tests. <code class="lbl repo">[REPO]</code>.
+- <em>Effort:</em> M. <em>Risk:</em> low (test-driven, <code>x3_cases.jsonl</code> exists). <em>Breaks:</em> nothing (pure text). <em>Verify:</em> P-text byte-identity + expanded <code>x3_cases.jsonl</code> + a listening pass.
+- <em>Cheapest experiment:</em> enumerate the failing ordinal/date/amount classes and add cases; confirm P-text stays byte-identical. One day to scope, a few days to land.</p>
+<h3>3.2 Worth an experiment</h3>
+<p><strong>E1 — Task-success ("containment") eval, then use it to steer LLM/RAG.</strong>
+- <em>Problem:</em> <code>m2_score.py</code> checks "right tool + spoke + Devanagari", not whether the caller's problem was solved. <code class="lbl repo">[REPO]</code> / <code class="lbl src">[SOURCE]</code> VAmoS.
+- <em>Gain:</em> makes every LLM/prompt/RAG change actually meaningful. <em>Effort:</em> M. <em>Risk:</em> low. <em>Breaks:</em> nothing. <em>Verify:</em> a small fixture set of scripted Khalti/Money Mitra calls with assertable outcomes (mirrors <code>lattool2612a.py</code>'s closed-loop controller replay).
+- <em>Cheapest experiment:</em> build 10 scripted Khalti scenarios with pass/fail assertions; run current code as baseline. ~2–3 days.</p>
+<p><strong>E2 — Smaller/faster LLM (or lower quantization) against the latency gates.</strong>
+- <em>Problem:</em> first-token latency and per-slot memory are dominated by the model. <code class="lbl repo">[REPO]</code> / <code class="lbl inf">[INFER]</code>.
+- <em>Gain + evidence:</em> quantization is production-proven; a 1–2 B model could cut prefill and memory → both latency and concurrency. <em>Nepali quality unverified</em> → must gate. <code class="lbl src">[SOURCE]</code> / <code>[UN]</code>.
+- <em>Effort:</em> M. <em>Risk:</em> med (quality). <em>Breaks:</em> prompt/tool grammar assumptions if the tokenizer changes. <em>Verify:</em> G-LAT + G-LAT-TOOL-2 + the E1 containment eval (a faster but wrong model fails containment).
+- <em>Cheapest experiment:</em> run a candidate GGUF through <code>lat2610.py</code> + <code>lattool2612a.py</code> on the frozen fixtures. One day per candidate.</p>
+<p><strong>E3 — Nepali tokenizer/vocab extension for the LLM.</strong>
+- <em>Problem:</em> <code class="lbl inf">[INFER]</code> Devanagari tokenization inefficiency inflates tokens/word → slower prefill + longer generation. <code class="lbl src">[SOURCE]</code> arXiv:2610.33016, 2609.33395.
+- <em>Gain:</em> lower latency and better Nepali, if the papers' finding generalises. <em>Effort:</em> L. <em>Risk:</em> high (model rebuild + re-gate). <em>Breaks:</em> <code>--llm-sha256</code> pin, prompt token budgeting (<code>estimate_tokens</code>). <em>Verify:</em> tokens-per-Nepali-word measurement first, then G-LAT + containment.
+- <em>Cheapest experiment:</em> measure tokens/word on real Nepali replies via <code>/tokenize</code>; if ≤ ~1.2× current, the gain is small and the whole idea can be dropped cheaply.</p>
+<p><strong>E4 — Better end-of-turn model (TurnMaster-style streaming Conformer) or tuned head-C.</strong>
+- <em>Problem:</em> head C is a prototype with no G2 claim. <code class="lbl repo">[REPO]</code> / <code class="lbl src">[SOURCE]</code> TurnMaster, TurnNat.
+- <em>Gain:</em> faster/cleaner turn-taking (priorities #1 + #4). <em>Effort:</em> M (tune) / L (new model). <em>Risk:</em> med — turn-taking is already gated and working; a worse EOT directly breaks G-EPOWN. <em>Breaks:</em> G-EPID/G-EPOWN reference. <em>Verify:</em> G-EPOWN (EARLY=0, CUT=0) + a TurnNat-style timing metric.
+- <em>Cheapest experiment:</em> sweep the head-C threshold/floor on the recorded <code>trace.jsonl</code> and measure EARLY/CUT against G-EPOWN. One day.</p>
+<p><strong>E5 — RAG retrieval/answer eval for the Khalti KB.</strong>
+- <em>Problem:</em> the 731-chunk KB and its elaborate heuristics have no measured recall/fidelity. <code class="lbl repo">[REPO]</code>.
+- <em>Gain:</em> a number to steer the retriever; likely reveals the "no_match / wrong passage" failure rate. <em>Effort:</em> M. <em>Risk:</em> low. <em>Breaks:</em> nothing. <em>Verify:</em> recall@k + answer-faithfulness (RAGAS-style) on a golden set of Khalti questions.
+- <em>Cheapest experiment:</em> label ~100 real queries with the correct chunk; score current BM25+E5+cross. One day to label, one to score.</p>
+<h3>3.3 Big bets</h3>
+<p><strong>B1 — Stronger ASR (streaming + second pass).</strong>
+- <em>Problem:</em> priority #2; current streaming WER is unknown but code-switch errors are documented. <code class="lbl repo">[REPO]</code>.
+- <em>Gain + evidence:</em> Whisper-Large-v3-Turbo-class reaches 14.76 % WER Nepali; code-switch adaptation reaches ~16–17 %. <code class="lbl src">[SOURCE]</code> 2608.12327, 2611.13512. <code>[UN]</code> on Kura's phone condition.
+- <em>Effort:</em> L. <em>Risk:</em> high — streaming partials + sherpa-onnx export + echo-veto re-tune + latency. <em>Breaks:</em> <code>asr.py</code> model pins, echo-veto, two-pass, possibly head taps. <em>Verify:</em> Q1's WER gate + Q2 latency + G-EPOWN.
+- <em>Cheapest experiment:</em> offline-only first — run the stronger model as the <strong>second pass</strong> (it's already full-context, 240 ms deadline) on held-out audio, keeping the streaming zipformer for partials. This isolates the accuracy gain from the latency risk.</p>
+<p><strong>B2 — Stronger Nepali TTS.</strong>
+- <em>Problem:</em> TTS is the highest-RTF component; normaliser + 4000-piece tokenizer drop sentences. <code class="lbl src">[SOURCE]</code> i-LAVA; <code class="lbl repo">[REPO]</code>.
+- <em>Gain + evidence:</em> Swarlekha/Chatterbox-class Nepali TTS exists; i-LAVA shows RVQ reduction halves latency. <code class="lbl src">[SOURCE]</code> 2612.02468, 2509.20971. <code>[UN]</code> on Kura's voices.
+- <em>Effort:</em> L. <em>Risk:</em> <strong>high</strong> — <code>TTS_CHANGE_CHECKLIST.md</code> documents that a TTS change broke barge-in (12 echo-vetoes/call); requires full echo recalibration + voice re-QA. <em>Breaks:</em> echo/veto thresholds, voice manifest QA, <code>soup.yaml</code>/<code>echo_calib.json</code> mirrors. <em>Verify:</em> checklist steps + G-EPOWN + voice V1 CER.
+- <em>Cheapest experiment:</em> cut Mimi RVQ iterations on the <em>existing</em> student (i-LAVA's lever) and measure RTF + a barge-in regression, <strong>before</strong> any model swap.</p>
+<p><strong>B3 — Full-duplex / speech-to-speech architecture.</strong>
+- <em>Problem:</em> cascaded pipeline has per-stage latency. <code class="lbl inf">[INFER]</code>.
+- <em>Gain + evidence:</em> BayLing-Duplex, Full-Duplex-Bench show the frontier; <code>[UN]</code> for Nepali phone agents. <em>Effort:</em> L. <em>Risk:</em> highest — discards working barge-in/turn-taking machinery, tool-calling, and RAG. <em>Breaks:</em> essentially everything. <em>Verify:</em> n/a yet.
+- <em>Verdict:</em> not worth it for a working phone agent; revisit only if the cascade's end-to-end latency (Q2) proves unacceptable.</p>
+<h3>3.4 Deliberately NOT doing</h3>
+<ul>
+<li><strong>Speculative decoding.</strong> Prefill-dominated short replies (median 7 words); speculative decoding only speeds decode and costs memory on a shared Metal GPU. <code class="lbl repo">[REPO]</code> + <code class="lbl inf">[INFER]</code>. (The controller already does <em>tool-step</em> speculation <code class="lbl repo">[REPO]</code> — a different, sensible thing.)</li>
+<li><strong>Cloud ASR/LLM/TTS APIs.</strong> Contradicts the documented identity "everything runs on one Ampixa computer, not on a cloud API" <code class="lbl repo">[REPO]</code> (<code>IDENTITY_RULE</code>), adds network latency and privacy exposure. <code class="lbl inf">[INFER]</code>.</li>
+<li><strong>Larger (&gt;4 B) LLM.</strong> Blows the single-Mac latency/cost budget; gains unproven on Nepali. <code class="lbl inf">[INFER]</code>.</li>
+<li><strong>A heavier RAG retriever.</strong> No evidence a bigger embedding model beats BM25+E5+cross-encoder on a 731-doc domain; the gap is <em>measurement</em>, not a new model. <code class="lbl inf">[INFER]</code>.</li>
+</ul>
+<hr />
+<h2>4. Measurement gaps — evals to build before trusting any improvement</h2>
+<ol>
+<li><strong>Nepali ASR WER/CER</strong> (priority #2, completely unmeasured). Ground-truth transcripts of held-out call audio, split by condition (clean, code-switched, dictated numbers). → Q1.</li>
+<li><strong>End-to-end latency</strong> (priority #1, only component-level today). mic→(AEC/VAD)→streaming ASR→(head commit)→second pass→LLM→tool→TTS→playout, as p50/p95. → Q2.</li>
+<li><strong>Task success / containment</strong> (priority #1/#4's real meaning). Assertable outcomes with real tool side-effects (VAmoS-style). → E1.</li>
+<li><strong>TTS MOS / naturalness</strong> (priority #4). At minimum a small listening set on the normaliser's outputs; the P-text byte-identity only proves determinism, not that it sounds right. → Q5.</li>
+<li><strong>RAG recall@k + answer faithfulness</strong> for the Khalti KB. → E5.</li>
+</ol>
+<p>These five are the report's single most important finding: the repo gates <em>determinism and component latency</em> extremely well, and <em>correctness and end-to-end experience</em> not at all.</p>
+<hr />
+<h2>5. Open questions for you</h2>
+<ol>
+<li><strong>Priorities.</strong> You answered "everything". The ranking above uses the example order (latency, ASR accuracy, cost, naturalness). If ASR accuracy outranks latency, Q1/B1 move up and Q2/Q4 move down — confirm the order.</li>
+<li><strong>The 2-vs-4 worker discrepancy.</strong> <code>config.json</code> has 2 workers, the multiuser README describes/validates 4, and llama-server has 4 slots. Was the pool deliberately cut back to 2 (a CPU-contention call someone already made), or is this stale? This determines whether Q4 is free throughput or a known trade-off. <code class="lbl repo">[REPO]</code>.</li>
+<li><strong>Gate results live on k2, not in git.</strong> Thresholds and fixtures are committed; PASS/FAIL outputs are written to <code>/Users/k2/.../gates/</code>. Do you want the historical gate numbers pulled into the report (from k2) so "current numbers" stop being a gap? <code class="lbl repo">[REPO]</code>.</li>
+<li><strong>What's the actual k2 hardware?</strong> Exact SoC/RAM/thermal isn't recorded anywhere in the repo. It decides how much Q4's 4-way CPU contention matters. <code class="lbl repo">[REPO]</code> / <code class="lbl inf">[INFER]</code>.</li>
+<li><strong>ASR model lineage.</strong> The repo says "Ampixa's own Nepali streaming model (a Zipformer transducer)" and separately mentions Ratna (~32 M) and an IndicConformer fine-tune "Kriti". Which one is the <code>asr_long1c95k</code> model, and is retraining/fine-tuning it on the table? <code class="lbl repo">[REPO]</code>.</li>
+<li><strong>Containment bar.</strong> For E1: what counts as "solved" on a Khalti call — tool result delivered correctly, caller confirmed, or call ended without a human handoff? This defines the eval's pass condition and is a product decision, not a technical one. <code class="lbl inf">[INFER]</code>.</li>
+</ol>
+</article>
+
+<footer><span>ampixa labs · kura improvement report</span><span>rendered from report.md</span></footer>
+</div>
+</body>
+</html>
