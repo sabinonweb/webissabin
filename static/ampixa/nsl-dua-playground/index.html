@@ -26,7 +26,7 @@ h1{font:400 44px/1.02 "Archivo Black",sans-serif;margin:10px 0 6px}h1 .accent{co
 .card{background:var(--card);border:2px solid var(--ink);box-shadow:4px 4px 0 var(--ink);padding:10px;display:flex;flex-direction:column;gap:8px}
 .card.approved{border-color:var(--lane);box-shadow:4px 4px 0 var(--lane)}
 .card.discarded{opacity:.75;border-color:var(--amber);box-shadow:4px 4px 0 var(--amber)}
-.card img{width:100%;aspect-ratio:16/9;object-fit:cover;background:#000;border:1px solid var(--rule)}
+.card video{width:100%;aspect-ratio:16/9;background:#000;border:1px solid var(--rule)}
 .card .meta{font:11px "IBM Plex Mono",monospace;color:var(--ink2)}
 .card .spoken{font-size:14px;min-height:44px}.card .spoken:empty::after{content:"(no speech detected)";color:var(--ink2);font-style:italic}
 .sug{font:12px "IBM Plex Mono",monospace;background:#f3ecd9;border:1px dashed var(--amber);padding:4px 8px}
@@ -80,9 +80,8 @@ function render(){
   shown++;
   const el=document.createElement("div");
   el.className="card"+(d?(d.status==="approved"?" approved":" discarded"):"");
-  el.innerHTML=`<img loading="lazy" src="${c.thumb}" alt="frame">
+  el.innerHTML=`<video controls preload="none" playsinline src="${c.video}" poster="${c.thumb}"></video>
    <div class="meta">${c.id} · ${c.start}s–${c.end}s (${c.duration}s) · clap ${c.clap_at}s</div>
-   <audio controls preload="none" src="${c.audio}"></audio>
    <div class="spoken np">${c.spoken||""}</div>
    ${c.suggestion?`<div class="sug">suggest <b class="np">${c.suggestion}</b> · ${c.suggest_kind}</div>`:`<div class="sug">no suggestion — you decide</div>`}
    <div class="row"><input class="np" placeholder="label (exact spelling)" value="${d&&d.label?d.label.replace(/"/g,"&quot;"):(c.suggestion||"")}">
