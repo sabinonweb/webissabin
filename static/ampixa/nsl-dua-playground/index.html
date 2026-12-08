@@ -84,8 +84,8 @@ function render(){
    <div class="meta">${c.id} · ${c.start}s–${c.end}s (${c.duration}s) · clap ${c.clap_at}s</div>
    <div class="spoken np">${c.spoken||""}</div>
    ${c.suggestion?`<div class="sug">suggest <b class="np">${c.suggestion}</b> · ${c.suggest_kind}</div>`:`<div class="sug">no suggestion — you decide</div>`}
-   <div class="row"><input class="np" placeholder="label (exact spelling)" value="${d&&d.label?d.label.replace(/"/g,"&quot;"):(c.suggestion||"")}">
-   <button class="ok">Approve</button><button class="no">Discard</button></div>
+   <div class="row"><input class="np" placeholder="correct word — rewrite if wrong" value="${d&&d.label?d.label.replace(/"/g,"&quot;"):(c.suggestion||"")}">
+   <button class="ok">Save &amp; Approve</button><button class="no">Discard</button></div>
    <select class="why" style="display:${d&&d.status==="discarded"?"block":"none"}">
     <option value="">reason…</option>
     ${["false start","retake","talking/commentary","hand out of frame","boundary crosses items","not a script item","other"].map(r=>`<option ${d&&d.reason===r?"selected":""}>${r}</option>`).join("")}
