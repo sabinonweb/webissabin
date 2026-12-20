@@ -5,65 +5,83 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
 <title>ampixa labs · nsl sign to text</title>
-<meta name="description" content="An experiment that reads Nepali Sign Language sentences into text. It works on avatars and does not yet work on people.">
+<meta name="description" content="Sign a letter of the Nepali manual alphabet to your camera and this page writes it. Runs in your browser.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=IBM+Plex+Mono:wght@400;600&family=Noto+Sans+Devanagari:wght@500;700&family=Rubik+Vinyl&display=swap">
 <link rel="stylesheet" href="../../assets/ampixa.css">
-<style>
-/* No model, clips or data live in this site. The frame opens a server that only answers on the visitor's own machine. */
-.actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
-.actions a.btn{text-decoration:none}
-.frame{border:3px solid var(--ink);background:var(--card);margin-top:14px;box-shadow:4px 4px 0 var(--ink)}
-.frame iframe{width:100%;height:900px;border:0;display:block;background:#fff}
-.frame p{margin:0 auto;padding:70px 24px;text-align:center;color:var(--ink2)}
-</style>
+<link rel="stylesheet" href="reader.css">
 </head>
 <body>
 <div class="wrap">
 <header class="top">
   <div class="brand"><a href="../../">ampixa labs</a></div>
-  <nav class="mono"><a href="#result">result</a><a href="#try">try it</a><a href="#limits">limits</a></nav>
+  <nav class="mono"><a href="#try">try it</a><a href="#letters">letters</a><a href="#how">how well it works</a></nav>
 </header>
 
 <section class="hero">
-  <div class="kicker">nepali sign language · sentence to text · research</div>
   <h1>sign to <span class="accent">text</span></h1>
-  <p class="sub">A small network watches a signed sentence and writes the words. It reads our avatars almost perfectly. <b>It does not read people yet.</b></p>
+  <p class="sub">Sign a Nepali letter to your camera and watch it become text. Your video stays on your device.</p>
 </section>
 
-<h2 id="result">result, 19 December 2026</h2>
-<div class="tbl"><table>
-<thead><tr><th>test</th><th>score</th><th>what it means</th></tr></thead>
-<tbody>
-<tr><td>Avatar sentences, exactly right</td><td class="num">97.6%</td><td><span class="pill ok">works on avatars</span></td></tr>
-<tr><td>Avatar sentences, word error rate</td><td class="num">0.007</td><td>under 1 word in 100 is wrong</td></tr>
-<tr><td>Real people, word F1 on 132 clips</td><td class="num">0.064</td><td><span class="pill no">not usable</span> we set 0.50 as the goal before testing</td></tr>
-<tr><td>The same clips with their texts shuffled</td><td class="num">0.016</td><td>what guessing scores, so the model does pick up a little</td></tr>
-</tbody></table></div>
-<p>Scores are the average of 3 training runs, with 433 words. F1 runs from 0 to 1 and combines two things: how many of the right words were found, and how many of the words found were right.</p>
-
-<h2 id="try">try it</h2>
-<div class="card">
-  <p style="margin-top:0">The live model is private, so it opens only on the team's own machines, with the private connection running. For everyone else this box stays empty.</p>
-  <div class="actions">
-    <button id="load" type="button">load it here</button>
-    <a class="btn" href="http://127.0.0.1:8940/" target="_blank" rel="noopener">open in a new tab ↗</a>
+<main>
+<section class="desk" id="try" aria-label="Letter reader">
+  <div class="stage">
+    <video id="video" playsinline muted></video>
+    <canvas id="canvas"></canvas>
+    <div id="live" hidden>
+      <div class="tools"><button id="stop" type="button">Stop camera</button></div>
+      <div class="read">
+        <div class="now"><svg viewBox="0 0 96 96" aria-hidden="true"><circle cx="48" cy="48" r="44"/><circle id="ring" cx="48" cy="48" r="44" pathLength="100"/></svg><b id="now" class="dev" lang="ne"></b></div>
+        <ul class="maybe-list" id="guesses" aria-label="Best guesses"><li><b class="dev" lang="ne"></b><span></span></li><li><b class="dev" lang="ne"></b><span></span></li><li><b class="dev" lang="ne"></b><span></span></li></ul>
+      </div>
+    </div>
+    <div class="intro" id="intro">
+      <div class="trio" aria-hidden="true"><img src="hands/KA.webp" alt="" width="320" height="320"><img src="hands/KHA.webp" alt="" width="320" height="320"><img src="hands/GA.webp" alt="" width="320" height="320"></div>
+      <button class="go" id="go" type="button" disabled>Start camera</button>
+      <p>Show one hand. Hold each letter still until the ring closes.</p>
+      <p class="err" id="err" role="alert" hidden></p>
+    </div>
   </div>
-</div>
-<div id="frame" class="frame"><p>Not loaded yet.</p></div>
+  <div class="practice">
+    <p class="label">Try this letter</p>
+    <div class="want"><span id="want" class="dev" lang="ne">क</span><small id="roman">ka</small></div>
+    <img id="hand" src="hands/KA.webp" alt="Hand shape for क" width="320" height="320">
+    <p class="say" id="say" role="status">Start the camera, then copy this shape.</p>
+    <div class="row"><button id="next" type="button">Next letter</button><a class="btn" href="#letters" style="text-decoration:none">All letters</a></div>
+  </div>
+  <div class="paper">
+    <output id="text" class="dev" lang="ne" aria-label="Written text"></output>
+    <div class="row"><button id="space" type="button">Space</button><button id="undo" type="button">Delete</button><button id="clear" type="button">Clear</button><button id="copy" type="button">Copy</button></div>
+  </div>
+</section>
 
-<h2 id="limits">why the avatar score is not enough</h2>
+<h2 id="letters">all 49 letters</h2>
+<p>Pick a letter to practise it. The pictures are mirrored, so they match what you see of your right hand on the camera.</p>
+<h3 class="set">Vowels</h3>
+<ul class="letters" id="vowels"></ul>
+<h3 class="set">Consonants</h3>
+<ul class="letters" id="consonants"></ul>
+
+<h2 id="how">how well it works</h2>
+<div class="tbl"><table>
+<thead><tr><th>test on signers it had not seen</th><th>score</th></tr></thead>
+<tbody>
+<tr><td>The right letter is its first guess</td><td class="num">78%</td></tr>
+<tr><td>The right letter is in its top three</td><td class="num">94%</td></tr>
+</tbody></table></div>
+<p>It knows 49 letters and learned from 337 hand shapes by 14 signers. The test left out one signer at a time. It reads letters that are held still. It does not read fast spelling, whole words or sentences.</p>
+
+<h2 id="sentences">what about sentences?</h2>
 <div class="note">
-  <p style="margin-top:0"><b>The avatar test is easy.</b> Every word is the same recorded motion in training and in the test. Only the character and the sentence change, so 97.6% says nothing about a new signer.</p>
-  <p style="margin-bottom:0"><b>The people test is strict.</b> It compares with the sentence text, not with a written list of the signs, so the true score may be somewhat higher. Most of the words read are still wrong.</p>
+  <p style="margin-top:0"><b>Not ready yet.</b> We trained a separate research model on avatars signing whole sentences. It reads 97.6% of new avatar sentences perfectly, but on 132 clips of real people it scored only 0.064 out of 1. Our goal was 0.50.</p>
+  <p style="margin-bottom:0">That model is not on this page. The next step is sentence videos from several real signers, with every sign written down.</p>
 </div>
-<p>We do not know the cause yet. It could be having only one recording per word, body tracking on real video, or people choosing different signs. The next step is sentence videos from several real signers, with every sign written down.</p>
 
-<footer><span>ampixa labs · nsl sign to text</span><span>research only</span></footer>
+<p class="credit">Letter shapes: <a href="https://doi.org/10.5281/zenodo.10478554">NSL23</a> by Sunuwar, Borah and Kharga, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, processed into hand points and drawn as 3D hands. Hand tracking: Google MediaPipe, downloaded from Google and jsDelivr.</p>
+</main>
+
+<footer><span>ampixa labs · nsl sign to text</span><span>a demo, not an interpreter</span></footer>
 </div>
-<script>
-document.getElementById("load").onclick = function () {
-  document.getElementById("frame").innerHTML = '<iframe src="http://127.0.0.1:8940/" title="Sign to text playground" allow="camera" referrerpolicy="no-referrer"></iframe>';
-};
-</script>
+<script src="fingerspell.js"></script>
+<script src="reader.js"></script>
 </body>
 </html>

@@ -1,0 +1,71 @@
+/* Sign to text reader. Colours and fonts come from ../../assets/ampixa.css */
+[hidden]{display:none!important}
+.hero{padding-bottom:18px}
+.hero h1{font-size:clamp(44px,8vw,84px);line-height:.95}
+.dev{font-family:"Noto Sans Devanagari",sans-serif;font-weight:700}
+.desk{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(0,1fr);border:3px solid var(--ink);background:var(--card);box-shadow:6px 6px 0 var(--ink)}
+
+/* camera */
+.stage{position:relative;aspect-ratio:4/3;background:var(--ink);overflow:hidden;border-right:3px solid var(--ink)}
+.stage video,.stage canvas{position:absolute;inset:0;width:100%;height:100%;border:0;max-height:none;object-fit:cover;transform:scaleX(-1)}
+.intro{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:20px;text-align:center;color:var(--paper);background:var(--ink)}
+.intro .trio{display:flex;gap:clamp(4px,2vw,20px)}
+.intro .trio img{width:clamp(76px,12vw,132px);height:auto;transform:scaleX(-1)}
+.intro p{margin:0;max-width:38ch;font-size:15px}
+button.go{font-size:16px;padding:14px 24px;background:var(--crimson);border-color:var(--crimson);color:#fff;min-height:48px}
+button.go:hover{background:#b80f31;border-color:#b80f31}
+button.go:disabled{opacity:.75;cursor:progress}
+.intro button:focus-visible,.stage button:focus-visible{outline-color:#fff}
+.err{background:var(--paper);color:var(--ink);border-left:6px solid var(--crimson);padding:8px 12px}
+.stage .tools{position:absolute;top:12px;right:12px;display:flex;gap:8px}
+.read{position:absolute;left:12px;bottom:12px;display:flex;align-items:stretch;background:var(--paper);border:3px solid var(--ink)}
+.now{position:relative;width:104px;height:104px;display:grid;place-items:center}
+.now svg{position:absolute;inset:4px;width:96px;height:96px;transform:rotate(-90deg)}
+.now circle{fill:none;stroke-width:6;stroke:var(--rule)}
+.now circle+circle{stroke:var(--lane);stroke-dasharray:100;stroke-dashoffset:100}
+.now b{font-size:44px;line-height:1.5}
+.maybe-list{list-style:none;margin:0;padding:8px 14px 8px 6px;display:flex;flex-direction:column;justify-content:center;gap:2px;min-width:118px}
+.maybe-list li{display:flex;justify-content:space-between;gap:14px;align-items:baseline;font-size:18px;color:var(--ink2)}
+.maybe-list li:first-child{color:var(--ink)}
+.maybe-list span{font:12px "IBM Plex Mono",monospace;font-variant-numeric:tabular-nums}
+
+/* practice */
+.practice{padding:18px 20px;display:flex;flex-direction:column;align-items:center;text-align:center;min-width:0}
+.practice .label{font-size:15px;color:var(--ink2);margin:0}
+.practice .want{font-size:76px;line-height:1.35}
+.practice .want small{font:400 17px Georgia,serif;color:var(--ink2);margin-left:8px}
+.practice img{width:min(100%,210px);height:auto;aspect-ratio:1;transform:scaleX(-1)}
+.say{margin:6px 0 12px;min-height:3.1em;display:flex;align-items:center;font-size:16px}
+.say.yes{color:var(--lane);font-weight:700}
+.practice .row{justify-content:center;margin-top:auto}
+
+/* written text */
+.paper{grid-column:1/-1;border-top:3px solid var(--ink);padding:16px 20px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+.paper output{flex:1 1 300px;min-width:0;font-size:38px;line-height:1.5;min-height:1.5em;overflow-wrap:anywhere;white-space:pre-wrap}
+.paper output:empty::before{content:"Your letters appear here";font:400 18px Georgia,serif;color:var(--ink2)}
+.paper .row{align-items:center}
+button:disabled{opacity:.45;cursor:default}
+.hint{margin-top:16px}
+
+/* alphabet */
+.set{font:700 17px Georgia,serif;margin:18px 0 8px}
+.letters{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px;padding:0;margin:0;list-style:none}
+.letters button{width:100%;padding:6px 4px 4px;background:var(--card);border-color:var(--rule);display:flex;flex-direction:column;align-items:center}
+.letters button:hover{border-color:var(--ink);background:var(--soft)}
+.letters button[aria-pressed=true]{border-color:var(--crimson);box-shadow:inset 0 0 0 2px var(--crimson)}
+.letters img{width:72px;height:72px;transform:scaleX(-1)}
+.letters b{font-size:24px;line-height:1.5}
+.credit{font-size:14px;color:var(--ink2);margin-top:26px}
+.credit a{color:var(--ink)}
+@media(max-width:820px){
+  .desk{grid-template-columns:minmax(0,1fr);box-shadow:4px 4px 0 var(--ink)}
+  .stage{border-right:0;border-bottom:3px solid var(--ink)}
+  .intro .trio img{width:72px}
+  .now{width:80px;height:80px}.now svg{width:72px;height:72px}.now b{font-size:34px}
+  .read{left:8px;bottom:8px}.maybe-list{min-width:96px;padding:4px 10px 4px 2px}.maybe-list li{font-size:15px}
+  .practice{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,130px);column-gap:12px;text-align:left;justify-items:start;padding:14px 16px}
+  .practice .label,.say,.practice .row{grid-column:1/-1}
+  .practice img{grid-column:2;grid-row:2}.practice .want{grid-column:1;grid-row:2;align-self:center}
+  .paper{padding:12px 16px}.paper output{font-size:30px}
+  .letters{grid-template-columns:repeat(auto-fill,minmax(74px,1fr))}.letters img{width:60px;height:60px}
+}
